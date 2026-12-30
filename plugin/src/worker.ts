@@ -1,35 +1,25 @@
-// 플러그인 워커. 에디터 화면이 inlineEdit.run 을 요청하면 설정을 읽어 claude CLI 를 부르고,
-// 답에서 꺼낸 코드만 돌려준다. Orca 가 이 파일을 불러올 때 변환하므로 빌드 단계가 없다.
+// 플러그인 워커. 에디터 화면의 두 가지 요청을 받는다.
+//   inlineEdit.run       : Ctrl+K 인라인 편집. claude 를 한 번 띄워 고친 코드만 돌려준다.
+//   completion.*         : Tab 자동완성. 켜 둔 claude 세션에 묻는다(src/completion.ts).
+// Orca 가 이 파일을 불러올 때 변환하므로 빌드 단계가 없다.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { claudeConfigDir } from './claude-profile'
 import { createClaudeRunner, hostError, type ClaudeRunner } from './claude-runner'
+import { ClaudeSession } from './claude-session'
+import { registerCompletion, type CompletionSession } from './completion'
 import { SYSTEM_PROMPT, buildPrompt, extractCode } from './prompt'
+import { readSettings } from './settings'
 import './protocol'
 
-// timeoutSeconds 상한은 매니페스트 설정의 maximum 과 같다. 에디터 → 워커 요청은 Orca 가 120초에 끊으므로,
-// claude 쪽 시간 제한이 먼저 끝나야 원인이 분명한 안내가 나간다.
-const DEFAULTS = { model: 'sonnet', claudePath: 'claude', claudeConfigDir: '', timeoutSeconds: 90 }
-const MAX_TIMEOUT_SECONDS = 110
-
-async function readSettings(orca: OrcaWorkerApi) {
-  const settings = await orca.settings.get()
-  const pick = <T>(value: unknown, fallback: T, valid: (v: unknown) => boolean): T =>
-    valid(value) ? (value as T) : fallback
-  const nonEmpty = (v: unknown) => typeof v === 'string' && v.trim().length > 0
-  return {
-    model: pick(settings.model, DEFAULTS.model, nonEmpty),
-    claudePath: pick(settings.claudePath, DEFAULTS.claudePath, nonEmpty),
-    claudeConfigDir: pick(settings.claudeConfigDir, DEFAULTS.claudeConfigDir, (v) => typeof v === 'string'),
-    timeoutSeconds: Math.min(
-      MAX_TIMEOUT_SECONDS,
-      pick(settings.timeoutSeconds, DEFAULTS.timeoutSeconds, (v) => typeof v === 'number' && v > 0)
-    )
-  }
-}
-
-/** 테스트는 runner 와 설정 폴더 찾기를 바꿔 끼워 claude 를 실제로 띄우지 않는다. */
-export function createActivate(runner: ClaudeRunner, resolveConfigDir: (setting: string) => string | null = claudeConfigDir) {
+/** 테스트는 runner · 설정 폴더 찾기 · 자동완성 세션을 바꿔 끼워 claude 를 실제로 띄우지 않는다. */
+export function createActivate(
+  runner: ClaudeRunner,
+  resolveConfigDir: (setting: string) => string | null = claudeConfigDir,
+  completion: CompletionSession = completionSession
+) {
   return function activate(orca: OrcaWorkerApi): void {
+    registerCompletion(orca, completion, resolveConfigDir)
+
     orca.panels.handle('inlineEdit.run', async (input, context) => {
       if (input.instruction.trim().length === 0) {
         throw hostError('invalid_params', '지시를 입력해 주세요.')
@@ -56,4 +46,11 @@ export function createActivate(runner: ClaudeRunner, resolveConfigDir: (setting:
   }
 }
 
+const completionSession = new ClaudeSession()
+
 export default createActivate(createClaudeRunner())
+
+/** Orca 가 워커를 멈추기 전에 부른다. 켜 둔 claude 프로세스를 끈다. */
+export function deactivate(): void {
+  completionSession.dispose()
+}

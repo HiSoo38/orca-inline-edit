@@ -12,11 +12,23 @@ export type EditRequest = {
   after: string
 }
 
+/** Tab 자동완성 요청 한 건. before 와 after 사이(커서 자리)에 넣을 글을 받는다. */
+export type CompletionRequest = { language: string; before: string; after: string }
+
 declare module 'orca' {
   interface PluginRequests {
     'inlineEdit.run': {
       input: EditRequest
       output: { code: string }
+    }
+    /** 자동완성 제안. 빈 문자열이면 제안이 없다. */
+    'completion.suggest': {
+      input: CompletionRequest
+      output: { text: string }
+    }
+    /** 에디터가 열릴 때 claude 를 미리 띄워 첫 제안이 기동 시간을 기다리지 않게 한다. */
+    'completion.warm': {
+      output: { warmed: boolean }
     }
   }
 }

@@ -2,6 +2,7 @@
 // 가짜 runner 로 바꿔 끼운다.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { RunOptions } from './claude-runner'
+import type { SessionConfig } from './claude-session'
 import { createActivate } from './worker'
 
 const INPUT = {
@@ -92,5 +93,41 @@ test('대기 시간 설정은 Orca 요청 상한보다 짧게 자른다', async 
   const worker = await mountWorker({ default: createActivate(fake.runner) }, { host: mockHost({ settings: { timeoutSeconds: 600 } }) })
   await worker.request('inlineEdit.run', INPUT)
   assert.equal(fake.calls[0].timeoutMs, 110_000)
+  await worker.deactivate()
+})
+
+function fakeSession(reply: string) {
+  const asked: { config: SessionConfig; text: string }[] = []
+  const warmed: SessionConfig[] = []
+  return {
+    asked,
+    warmed,
+    warm: (config: SessionConfig) => void warmed.push(config),
+    ask: async (config: SessionConfig, text: string) => {
+      asked.push({ config, text })
+      return reply
+    },
+    dispose: () => undefined,
+    onTurn: null
+  }
+}
+
+test('자동완성은 자동완성 모델 · 설정 폴더로 세션에 묻고 다듬은 제안을 돌려준다', async () => {
+  const session = fakeSession('  return a + b;')
+  const host = mockHost({ settings: { completionModel: 'sonnet' } })
+  const worker = await mountWorker({ default: createActivate(fakeRunner('x').runner, () => 'C:/p', session) }, { host })
+  const output = await worker.request('completion.suggest', { language: 'ts', before: 'f() {\n  return ', after: '\n}' })
+  assert.deepEqual(output, { text: 'a + b;' })
+  assert.equal(session.asked[0].config.model, 'sonnet')
+  assert.equal(session.asked[0].config.configDir, 'C:/p')
+  assert.match(session.asked[0].text, /return <CURSOR>/)
+  await worker.deactivate()
+})
+
+test('자동완성 모델 기본값은 haiku, warm 은 세션을 미리 띄운다', async () => {
+  const session = fakeSession('')
+  const worker = await mountWorker({ default: createActivate(fakeRunner('x').runner, () => null, session) }, { host: mockHost() })
+  assert.deepEqual(await worker.request('completion.warm'), { warmed: true })
+  assert.equal(session.warmed[0].model, 'haiku')
   await worker.deactivate()
 })

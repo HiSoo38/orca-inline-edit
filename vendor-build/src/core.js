@@ -30,6 +30,7 @@ export {
   closeBrackets,
   closeBracketsKeymap,
   autocompletion,
-  completionKeymap
+  completionKeymap,
+  completionStatus
 } from '@codemirror/autocomplete'
 export { tags } from '@lezer/highlight'
