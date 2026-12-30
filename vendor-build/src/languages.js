@@ -1,0 +1,11 @@
+// 파일 종류별 문법 강조. plugin/vendor/languages.js 로 묶인다.
+export { javascript } from '@codemirror/lang-javascript'
+export { java } from '@codemirror/lang-java'
+export { python } from '@codemirror/lang-python'
+export { css } from '@codemirror/lang-css'
+export { html } from '@codemirror/lang-html'
+export { json } from '@codemirror/lang-json'
+export { sql } from '@codemirror/lang-sql'
+export { markdown } from '@codemirror/lang-markdown'
+export { xml } from '@codemirror/lang-xml'
+export { yaml } from '@codemirror/lang-yaml'
