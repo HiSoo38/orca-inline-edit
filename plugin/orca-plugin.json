@@ -120,6 +120,14 @@
         "maxLength": 1024
       },
       {
+        "key": "claudeConfigDir",
+        "title": "claude 설정 폴더",
+        "description": "claude 로그인 정보가 든 폴더(CLAUDE_CONFIG_DIR). 비워 두면 Orca 가 지금 쓰는 claude 프로필을 자동으로 쓴다.",
+        "type": "string",
+        "default": "",
+        "maxLength": 1024
+      },
+      {
         "key": "timeoutSeconds",
         "title": "응답 대기 시간(초)",
         "description": "이 시간이 지나도 답이 없으면 요청을 멈춘다. Orca 가 플러그인 요청을 120초에 끊어서 최대 110초.",
