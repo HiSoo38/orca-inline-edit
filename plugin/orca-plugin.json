@@ -1,0 +1,138 @@
+{
+  "manifestVersion": 2,
+  "id": "inline-edit",
+  "name": "Inline Edit",
+  "version": "0.1.0",
+  "description": "Cursor 처럼 코드를 선택하고 Ctrl+K 로 지시하면 Claude 가 그 자리에서 고쳐 주는 코드 에디터. 바뀐 부분을 보고 수락하거나 거절한다.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "inline-edit-web",
+        "title": "AI 편집",
+        "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte"],
+        "entry": "editor/entries/web.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-java",
+        "title": "AI 편집",
+        "extensions": [".java", ".kt", ".kts", ".gradle", ".groovy", ".scala", ".c", ".h", ".cpp", ".hpp", ".cs", ".go", ".rs", ".swift", ".dart", ".php"],
+        "entry": "editor/entries/java.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-python",
+        "title": "AI 편집",
+        "extensions": [".py", ".pyi"],
+        "entry": "editor/entries/python.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-css",
+        "title": "AI 편집",
+        "extensions": [".css", ".scss", ".sass", ".less"],
+        "entry": "editor/entries/css.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-html",
+        "title": "AI 편집",
+        "extensions": [".html", ".htm", ".jsp", ".hbs"],
+        "entry": "editor/entries/html.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-json",
+        "title": "AI 편집",
+        "extensions": [".json", ".jsonc", ".json5"],
+        "entry": "editor/entries/json.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-sql",
+        "title": "AI 편집",
+        "extensions": [".sql"],
+        "entry": "editor/entries/sql.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-markdown",
+        "title": "AI 편집",
+        "extensions": [".md", ".mdx"],
+        "entry": "editor/entries/markdown.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-xml",
+        "title": "AI 편집",
+        "extensions": [".xml", ".svg", ".xsd", ".plist"],
+        "entry": "editor/entries/xml.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-yaml",
+        "title": "AI 편집",
+        "extensions": [".yml", ".yaml"],
+        "entry": "editor/entries/yaml.ts",
+        "priority": "option",
+        "frame": "isolated"
+      },
+      {
+        "id": "inline-edit-plain",
+        "title": "AI 편집",
+        "extensions": [".txt", ".properties", ".sh", ".ps1", ".bat", ".toml", ".ini"],
+        "entry": "editor/entries/plain.ts",
+        "priority": "option",
+        "frame": "isolated"
+      }
+    ],
+    "settings": [
+      {
+        "key": "model",
+        "title": "모델",
+        "description": "인라인 편집에 쓸 Claude 모델. haiku 가 가장 빠르고, opus 가 가장 꼼꼼하다.",
+        "type": "string",
+        "enum": ["sonnet", "haiku", "opus"],
+        "enumLabels": ["Sonnet (기본)", "Haiku (빠름)", "Opus (꼼꼼함)"],
+        "default": "sonnet"
+      },
+      {
+        "key": "claudePath",
+        "title": "claude 실행 파일",
+        "description": "claude CLI 의 경로. PATH 에 있으면 claude 그대로 둔다.",
+        "type": "string",
+        "default": "claude",
+        "maxLength": 1024
+      },
+      {
+        "key": "timeoutSeconds",
+        "title": "응답 대기 시간(초)",
+        "description": "이 시간이 지나도 답이 없으면 요청을 멈춘다. Orca 가 플러그인 요청을 120초에 끊어서 최대 110초.",
+        "type": "integer",
+        "default": 90,
+        "minimum": 10,
+        "maximum": 110
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

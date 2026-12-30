@@ -1,0 +1,11 @@
+{
+  "extends": "./.orca/types/tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@codemirror/*": ["../vendor-build/node_modules/@codemirror/*"],
+      "@lezer/*": ["../vendor-build/node_modules/@lezer/*"]
+    }
+  },
+  "include": ["src", "editor", "vendor/*.d.ts"]
+}
