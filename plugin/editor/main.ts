@@ -88,8 +88,9 @@ export async function mount(languageId: LanguageId): Promise<void> {
   const themeSlot = new Compartment()
   let typography = await readTypography()
 
+  // Orca 는 플러그인 요청을 최대 120초까지만 기다린다. claude 쪽 대기 시간(최대 110초)이 먼저 끝난다.
   const requestEdit: RequestEdit = (input, signal) =>
-    orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 600_000 })
+    orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 120_000 })
 
   // 바깥에서 파일이 바뀐 걸 에디터에 반영할 때는 다시 Orca 로 보내지 않는다.
   let applyingOutside = false
