@@ -29,8 +29,10 @@ import {
   searchKeymap
 } from '../vendor/core.js'
 import type { Extension } from '@codemirror/state'
+import { tabCompletion } from './completion/index'
 import { closeInlineEdit, inlineEdit, type RequestEdit } from './inline-edit/index'
 import { LANGUAGES, type LanguageId } from './languages'
+import { readSettings, type Settings } from '../src/settings'
 import { editorTheme, isDarkMode, type Typography } from './theme'
 import '../src/protocol'
 
@@ -88,8 +90,20 @@ export async function mount(languageId: LanguageId): Promise<void> {
   const themeSlot = new Compartment()
   let typography = await readTypography()
 
+  // Orca 는 플러그인 요청을 최대 120초까지만 기다린다. claude 쪽 대기 시간(최대 110초)이 먼저 끝난다.
   const requestEdit: RequestEdit = (input, signal) =>
-    orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 600_000 })
+    orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 120_000 })
+
+  // 설정 화면에서 바꾸면 onDidChange 로 다시 읽어 자동완성 사용 · 대기 시간을 바로 따른다.
+  let settings: Settings = await readSettings(orca)
+  orca.settings.onDidChange(() => {
+    void readSettings(orca).then((next) => {
+      settings = next
+    })
+  })
+  if (settings.completionEnabled) {
+    void orca.plugin.request('completion.warm').catch(() => undefined)
+  }
 
   // 바깥에서 파일이 바뀐 걸 에디터에 반영할 때는 다시 Orca 로 보내지 않는다.
   let applyingOutside = false
@@ -102,6 +116,13 @@ export async function mount(languageId: LanguageId): Promise<void> {
         language.extension(),
         themeSlot.of(editorTheme(isDarkMode(), typography)),
         EditorState.readOnly.of(session.readOnly),
+        // 자동완성을 인라인 편집보다 먼저 둔다 — 제안이 떠 있을 때 Esc 는 제안만 버린다.
+        tabCompletion({
+          language: language.label,
+          request: (input, signal) => orca.plugin.request('completion.suggest', input, { signal, timeoutMs: 40_000 }),
+          enabled: () => settings.completionEnabled,
+          delayMs: () => settings.completionDelayMs
+        }),
         inlineEdit(language.label, requestEdit),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !applyingOutside) {

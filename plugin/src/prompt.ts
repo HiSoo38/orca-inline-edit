@@ -55,7 +55,7 @@ const MARKDOWN_FENCE = /^```(markdown|md|mdx)\s*$/i
  * 바깥이 ```markdown 일 때만 중첩으로 본다 — 아니면 블록이 여러 개 온 답이라 첫 블록을 쓴다.
  * 앞뒤에 설명이 붙은 답도 첫 블록을 쓴다.
  */
-function unfence(reply: string): string {
+export function unfence(reply: string): string {
   const trimmed = reply.replace(/\r\n/g, '\n').trim()
   const firstBreak = trimmed.indexOf('\n')
   if (trimmed.startsWith('```') && trimmed.endsWith('```') && firstBreak !== -1) {

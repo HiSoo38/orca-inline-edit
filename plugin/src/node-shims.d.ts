@@ -7,6 +7,7 @@ declare module 'node:child_process' {
   }
   type Writable = {
     on(event: 'error', listener: (error: Error) => void): void
+    write(data: string): boolean
     end(data: string, encoding: 'utf8'): void
   }
   export type ChildProcess = {
@@ -20,7 +21,12 @@ declare module 'node:child_process' {
   export function spawn(
     command: string,
     args: readonly string[],
-    options: { cwd?: string; windowsHide?: boolean; stdio?: ['pipe', 'pipe', 'pipe'] }
+    options: {
+      cwd?: string
+      windowsHide?: boolean
+      stdio?: ['pipe', 'pipe', 'pipe']
+      env?: Record<string, string | undefined>
+    }
   ): ChildProcess
 }
 
@@ -30,6 +36,13 @@ declare module 'node:os' {
   export function platform(): string
 }
 
+declare module 'node:fs' {
+  export function readFileSync(path: string, encoding: 'utf8'): string
+}
+
+declare const process: { readonly env: Record<string, string | undefined> }
+
 declare module 'node:path' {
   export function join(...parts: string[]): string
+  export function isAbsolute(path: string): boolean
 }

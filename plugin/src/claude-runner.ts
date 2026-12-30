@@ -12,6 +12,8 @@ export type RunOptions = {
   prompt: string
   timeoutMs: number
   signal: AbortSignal
+  /** claude 가 읽을 로그인 · 설정 폴더. null 이면 claude 기본(~/.claude). */
+  configDir: string | null
 }
 
 export type ClaudeRunner = (options: RunOptions) => Promise<string>
@@ -54,6 +56,20 @@ export function claudeCandidates(claudePath: string): string[] {
   return ['claude', installed]
 }
 
+/**
+ * claude 를 띄우지 못했을 때의 안내. ENOENT 는 경로가 없음, EINVAL 은 Node 가 .cmd · .bat 를 셸 없이
+ * 못 띄움. 그 밖이면 null(원래 오류를 그대로 쓴다).
+ */
+export function spawnFailureMessage(command: string, errorCode: string | undefined): string | null {
+  if (errorCode === 'ENOENT') {
+    return `claude CLI 를 찾지 못했습니다(${command}). 플러그인 설정 「claude 실행 파일」에 경로를 넣어 주세요.`
+  }
+  if (errorCode === 'EINVAL') {
+    return `claude 를 실행하지 못했습니다(${command}). .cmd 가 아니라 claude.exe 경로를 넣어 주세요.`
+  }
+  return null
+}
+
 function tail(text: string): string {
   const trimmed = text.trim()
   return trimmed.length > 400 ? `…${trimmed.slice(-400)}` : trimmed
@@ -70,7 +86,8 @@ function runOnce(spawnFn: SpawnFn, command: string, options: RunOptions): Promis
       child = spawnFn(command, claudeArgs(options.model, options.systemPrompt), {
         cwd: tmpdir(),
         windowsHide: true,
-        stdio: ['pipe', 'pipe', 'pipe']
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: options.configDir ? { ...process.env, CLAUDE_CONFIG_DIR: options.configDir } : process.env
       })
     } catch (error) {
       reject(error)
@@ -139,20 +156,8 @@ export function createClaudeRunner(spawnFn: SpawnFn = spawn): ClaudeRunner {
         if (notFound && index < candidates.length - 1) {
           continue
         }
-        if (notFound) {
-          throw hostError(
-            'action_failed',
-            `claude CLI 를 찾지 못했습니다(${command}). 플러그인 설정 「claude 실행 파일」에 경로를 넣어 주세요.`
-          )
-        }
-        if (errorCode === 'EINVAL') {
-          // Node 는 .cmd · .bat 를 셸 없이 띄우지 못한다.
-          throw hostError(
-            'action_failed',
-            `claude 를 실행하지 못했습니다(${command}). .cmd 가 아니라 claude.exe 경로를 넣어 주세요.`
-          )
-        }
-        throw error
+        const message = spawnFailureMessage(command, errorCode)
+        throw message ? hostError('action_failed', message) : error
       }
     }
     throw hostError('action_failed', 'claude CLI 를 실행하지 못했습니다.')
