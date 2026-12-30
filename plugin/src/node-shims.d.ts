@@ -43,4 +43,5 @@ declare const process: { readonly env: Record<string, string | undefined> }
 
 declare module 'node:path' {
   export function join(...parts: string[]): string
+  export function isAbsolute(path: string): boolean
 }

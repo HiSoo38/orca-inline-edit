@@ -30,7 +30,7 @@ Cursor 의 Ctrl+K 처럼, 코드를 고르고 지시를 쓰면 Claude 가 **그 
 
 | 위치 | 하는 일 |
 | --- | --- |
-| `orca-plugin.json` | 언어 묶음별 커스텀 에디터 11개, 설정 3개 |
+| `orca-plugin.json` | 언어 묶음별 커스텀 에디터 11개, 설정 4개 |
 | `editor/main.ts` | CodeMirror 에디터를 띄우고 Orca 문서와 내용을 맞춘다 |
 | `editor/inline-edit/` | Ctrl+K 패널 · 수락/거절(`index.ts`), 편집 상태와 화면 장식(`session.ts`), 커서 자리 줄 맞춤(`insertion.ts`) |
 | `editor/entries/*.ts` | 커스텀 에디터 하나 = 진입점 하나. 언어만 정한다(프레임은 파일 이름을 못 받는다) |

@@ -106,6 +106,12 @@ test('설정 폴더가 있으면 CLAUDE_CONFIG_DIR 로 넘긴다', async () => {
   assert.equal(fake.spawned[0].env?.CLAUDE_CONFIG_DIR, 'C:/orca/claude-profiles/p1/home')
 })
 
+test('설정 폴더가 없으면 CLAUDE_CONFIG_DIR 을 덮어쓰지 않는다', async () => {
+  const fake = fakeSpawn([{ stdout: 'ok' }])
+  await createClaudeRunner(fake.spawnFn)(options({ configDir: null }))
+  assert.equal(fake.spawned[0].env, process.env)
+})
+
 test('PATH 에 claude 가 없으면 설치 위치의 claude 로 다시 시도한다', async () => {
   const fake = fakeSpawn([{ error: { code: 'ENOENT' } }, { stdout: 'ok' }])
   assert.equal(await createClaudeRunner(fake.spawnFn)(options()), 'ok')
