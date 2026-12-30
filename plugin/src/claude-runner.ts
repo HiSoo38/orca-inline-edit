@@ -12,6 +12,8 @@ export type RunOptions = {
   prompt: string
   timeoutMs: number
   signal: AbortSignal
+  /** claude 가 읽을 로그인 · 설정 폴더. null 이면 claude 기본(~/.claude). */
+  configDir: string | null
 }
 
 export type ClaudeRunner = (options: RunOptions) => Promise<string>
@@ -70,7 +72,8 @@ function runOnce(spawnFn: SpawnFn, command: string, options: RunOptions): Promis
       child = spawnFn(command, claudeArgs(options.model, options.systemPrompt), {
         cwd: tmpdir(),
         windowsHide: true,
-        stdio: ['pipe', 'pipe', 'pipe']
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: options.configDir ? { ...process.env, CLAUDE_CONFIG_DIR: options.configDir } : process.env
       })
     } catch (error) {
       reject(error)

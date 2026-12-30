@@ -5,10 +5,16 @@ import { claudeArgs, createClaudeRunner, type RunOptions } from './claude-runner
 type Script = { stdout?: string; stderr?: string; exitCode?: number; error?: { code: string }; hang?: boolean }
 
 function fakeSpawn(scripts: Script[]) {
-  const spawned: { command: string; args: readonly string[]; stdin: string; killed: boolean }[] = []
-  const spawnFn = ((command: string, args: readonly string[]) => {
+  const spawned: {
+    command: string
+    args: readonly string[]
+    env: Record<string, string | undefined> | undefined
+    stdin: string
+    killed: boolean
+  }[] = []
+  const spawnFn = ((command: string, args: readonly string[], spawnOptions: { env?: Record<string, string | undefined> }) => {
     const script = scripts[spawned.length] ?? {}
-    const record = { command, args, stdin: '', killed: false }
+    const record = { command, args, env: spawnOptions.env, stdin: '', killed: false }
     spawned.push(record)
     const listeners: Record<string, ((value: never) => void)[]> = {}
     const emit = (event: string, value: unknown) => (listeners[event] ?? []).forEach((l) => l(value as never))
@@ -61,6 +67,7 @@ function options(overrides: Partial<RunOptions> = {}): RunOptions {
     prompt: 'PROMPT',
     timeoutMs: 5_000,
     signal: new AbortController().signal,
+    configDir: null,
     ...overrides
   }
 }
@@ -91,6 +98,18 @@ test('프롬프트를 stdin 으로 넘기고 stdout 을 돌려준다', async () 
   const reply = await createClaudeRunner(fake.spawnFn)(options())
   assert.equal(reply, '```\nok\n```')
   assert.equal(fake.spawned[0].stdin, 'PROMPT')
+})
+
+test('설정 폴더가 있으면 CLAUDE_CONFIG_DIR 로 넘긴다', async () => {
+  const fake = fakeSpawn([{ stdout: 'ok' }])
+  await createClaudeRunner(fake.spawnFn)(options({ configDir: 'C:/orca/claude-profiles/p1/home' }))
+  assert.equal(fake.spawned[0].env?.CLAUDE_CONFIG_DIR, 'C:/orca/claude-profiles/p1/home')
+})
+
+test('설정 폴더가 없으면 CLAUDE_CONFIG_DIR 을 덮어쓰지 않는다', async () => {
+  const fake = fakeSpawn([{ stdout: 'ok' }])
+  await createClaudeRunner(fake.spawnFn)(options({ configDir: null }))
+  assert.equal(fake.spawned[0].env, process.env)
 })
 
 test('PATH 에 claude 가 없으면 설치 위치의 claude 로 다시 시도한다', async () => {

@@ -43,6 +43,21 @@ test('설정의 모델 · 경로 · 대기 시간을 runner 에 넘긴다', asyn
   await worker.deactivate()
 })
 
+test('찾은 claude 설정 폴더를 runner 에 넘긴다', async () => {
+  const fake = fakeRunner('ok')
+  const seen: string[] = []
+  const resolve = (setting: string) => {
+    seen.push(setting)
+    return 'C:/orca/claude-profiles/p1/home'
+  }
+  const host = mockHost({ settings: { claudeConfigDir: '' } })
+  const worker = await mountWorker({ default: createActivate(fake.runner, resolve) }, { host })
+  await worker.request('inlineEdit.run', INPUT)
+  assert.deepEqual(seen, [''])
+  assert.equal(fake.calls[0].configDir, 'C:/orca/claude-profiles/p1/home')
+  await worker.deactivate()
+})
+
 test('지시가 비어 있으면 claude 를 부르지 않고 거절한다', async () => {
   const fake = fakeRunner('ok')
   const worker = await mountWorker({ default: createActivate(fake.runner) }, { host: mockHost() })

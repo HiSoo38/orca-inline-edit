@@ -13,7 +13,8 @@ Cursor 의 Ctrl+K 처럼, 코드를 고르고 지시를 쓰면 Claude 가 **그 
 4. 결과를 보고 **Ctrl+Enter** 수락 / **Esc** 거절. 더 고칠 점을 입력하고 Enter 하면 이어서 고친다.
 5. 저장은 평소처럼 Ctrl+S. 수락한 뒤에도 Ctrl+Z 로 되돌릴 수 있다.
 
-설정(Orca 설정 → 플러그인 → Inline Edit): 모델(sonnet · haiku · opus), claude 실행 파일 경로(npm 설치면 `.cmd` 말고
+설정(Orca 설정 → 플러그인 → Inline Edit): 모델(sonnet · haiku · opus), claude 설정 폴더(비우면 Orca 가 쓰는 claude
+로그인 프로필을 자동으로 씀), claude 실행 파일 경로(npm 설치면 `.cmd` 말고
 `claude.exe`), 응답 대기 시간(최대 110초 — Orca 가 플러그인 요청을 120초에 끊는다).
 
 ## 알아 둘 것
@@ -29,7 +30,7 @@ Cursor 의 Ctrl+K 처럼, 코드를 고르고 지시를 쓰면 Claude 가 **그 
 
 | 위치 | 하는 일 |
 | --- | --- |
-| `orca-plugin.json` | 언어 묶음별 커스텀 에디터 11개, 설정 3개 |
+| `orca-plugin.json` | 언어 묶음별 커스텀 에디터 11개, 설정 4개 |
 | `editor/main.ts` | CodeMirror 에디터를 띄우고 Orca 문서와 내용을 맞춘다 |
 | `editor/inline-edit/` | Ctrl+K 패널 · 수락/거절(`index.ts`), 편집 상태와 화면 장식(`session.ts`), 커서 자리 줄 맞춤(`insertion.ts`) |
 | `editor/entries/*.ts` | 커스텀 에디터 하나 = 진입점 하나. 언어만 정한다(프레임은 파일 이름을 못 받는다) |
