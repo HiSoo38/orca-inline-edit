@@ -32,6 +32,7 @@ import type { Extension } from '@codemirror/state'
 import { tabCompletion } from './completion/index'
 import { closeInlineEdit, inlineEdit, type RequestEdit } from './inline-edit/index'
 import { LANGUAGES, type LanguageId } from './languages'
+import { readSettings, type Settings } from '../src/settings'
 import { editorTheme, isDarkMode, type Typography } from './theme'
 import '../src/protocol'
 
@@ -65,17 +66,6 @@ function basicSetup(): Extension {
   ]
 }
 
-/** 설정 「자동완성 사용」 · 「자동완성 대기 시간(ms)」. 설정 화면에서 바꾸면 onDidChange 로 다시 읽는다. */
-type CompletionSettings = { enabled: boolean; delayMs: number }
-
-async function readCompletionSettings(): Promise<CompletionSettings> {
-  const all = await orca.settings.get()
-  return {
-    enabled: all.completionEnabled !== false,
-    delayMs: typeof all.completionDelayMs === 'number' ? all.completionDelayMs : 400
-  }
-}
-
 async function readTypography(): Promise<Typography | null> {
   if (!orca.host.has('editor.readTypography')) {
     return null
@@ -104,13 +94,14 @@ export async function mount(languageId: LanguageId): Promise<void> {
   const requestEdit: RequestEdit = (input, signal) =>
     orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 120_000 })
 
-  let completionSettings = await readCompletionSettings()
+  // 설정 화면에서 바꾸면 onDidChange 로 다시 읽어 자동완성 사용 · 대기 시간을 바로 따른다.
+  let settings: Settings = await readSettings(orca)
   orca.settings.onDidChange(() => {
-    void readCompletionSettings().then((next) => {
-      completionSettings = next
+    void readSettings(orca).then((next) => {
+      settings = next
     })
   })
-  if (completionSettings.enabled) {
+  if (settings.completionEnabled) {
     void orca.plugin.request('completion.warm').catch(() => undefined)
   }
 
@@ -128,9 +119,9 @@ export async function mount(languageId: LanguageId): Promise<void> {
         // 자동완성을 인라인 편집보다 먼저 둔다 — 제안이 떠 있을 때 Esc 는 제안만 버린다.
         tabCompletion({
           language: language.label,
-          request: (input) => orca.plugin.request('completion.suggest', input, { timeoutMs: 30_000 }),
-          enabled: () => completionSettings.enabled,
-          delayMs: () => completionSettings.delayMs
+          request: (input, signal) => orca.plugin.request('completion.suggest', input, { signal, timeoutMs: 40_000 }),
+          enabled: () => settings.completionEnabled,
+          delayMs: () => settings.completionDelayMs
         }),
         inlineEdit(language.label, requestEdit),
         EditorView.updateListener.of((update) => {

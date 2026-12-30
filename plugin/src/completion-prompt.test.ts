@@ -36,6 +36,17 @@ test('답 끝이 커서 뒤 글자와 겹치면 겹친 만큼 뗀다', () => {
   assert.equal(cleanCompletion("'hi')", req), "'hi'")
 })
 
+test('제 짝이 있는 괄호는 커서 뒤 글자와 겹쳐도 지우지 않는다', () => {
+  const req = { language: 'ts', before: 'console.log(', after: ')\n' }
+  assert.equal(cleanCompletion('getValue()', req), 'getValue()')
+  assert.equal(cleanCompletion('items[0]', { language: 'ts', before: 'foo(', after: ']' }), 'items[0]')
+})
+
+test('따옴표도 짝이 안 맞을 때만 뗀다', () => {
+  const req = { language: 'ts', before: "say('", after: "')" }
+  assert.equal(cleanCompletion("hello')", req), 'hello')
+})
+
 test('코드 울타리와 끝 공백을 걷어 낸다', () => {
   assert.equal(cleanCompletion('```ts\na + b;\n```\n', REQ), 'a + b;')
 })

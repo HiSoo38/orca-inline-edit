@@ -29,6 +29,18 @@ test('커서가 제안 자리를 떠나면 버린다', () => {
   assert.equal(state.update({ selection: { anchor: 0 } }).state.field(ghostField), null)
 })
 
+test('closeBrackets 로 ( 와 ) 가 같이 들어가면 ( 만 친 것으로 보고, 제안 끝의 ) 를 뗀다', () => {
+  const state = stateWithGhost('foo', 3, '(a, b)')
+  const next = state.update({ changes: { from: 3, insert: '()' }, selection: { anchor: 4 } }).state
+  assert.deepEqual(next.field(ghostField), { pos: 4, text: 'a, b' })
+})
+
+test('자동으로 닫힌 괄호 위를 치고 지나가면 제안을 한 글자 줄인다', () => {
+  const state = stateWithGhost('f(x)', 3, ');')
+  const next = state.update({ selection: { anchor: 4 } }).state
+  assert.deepEqual(next.field(ghostField), { pos: 4, text: ';' })
+})
+
 test('다른 곳을 고치면 버린다', () => {
   const state = stateWithGhost('return ', 7, 'a + b;')
   assert.equal(state.update({ changes: { from: 0, insert: '  ' } }).state.field(ghostField), null)

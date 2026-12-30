@@ -24,13 +24,33 @@ export function buildCompletionPrompt(request: CompletionRequest): string {
   return [`Language: ${request.language}`, '<<<', `${before}<CURSOR>${after}`, '>>>'].join('\n')
 }
 
-/** 답 끝이 커서 뒤 글자와 겹치면(예: 답이 `)` 로 끝나고 커서 뒤에도 `)`) 겹친 만큼 뗀다. */
+const PAIRS: [string, string][] = [
+  ['(', ')'],
+  ['[', ']'],
+  ['{', '}']
+]
+const QUOTES = ["'", '"', '`']
+
+/** 괄호 짝이 안 맞거나(닫는 쪽이 더 많음) 따옴표 개수가 홀수면 true. */
+function hasUnmatchedCloser(text: string): boolean {
+  const count = (ch: string) => text.split(ch).length - 1
+  return PAIRS.some(([open, close]) => count(close) > count(open)) || QUOTES.some((q) => count(q) % 2 === 1)
+}
+
+/**
+ * 답 끝이 커서 뒤 글자와 겹치면(예: 답이 `'hi')` 이고 커서 뒤에도 `)`) 겹친 만큼 뗀다.
+ * 답 안에서 짝이 안 맞을 때만 뗀다 — `getValue()` 처럼 제 짝이 있는 괄호까지 지우면 코드가 깨진다.
+ */
 function dropTrailingOverlap(text: string, after: string): string {
+  if (!hasUnmatchedCloser(text)) {
+    return text
+  }
   const nextLine = after.split('\n', 1)[0]
   for (let size = Math.min(text.length, nextLine.length); size > 0; size--) {
     const overlap = nextLine.slice(0, size)
-    if (overlap.trim().length > 0 && text.endsWith(overlap)) {
-      return text.slice(0, text.length - size)
+    const trimmed = text.slice(0, text.length - size)
+    if (overlap.trim().length > 0 && text.endsWith(overlap) && !hasUnmatchedCloser(trimmed)) {
+      return trimmed
     }
   }
   return text

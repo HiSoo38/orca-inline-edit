@@ -3,7 +3,7 @@
 // 대화가 쌓이면 느려지고 사용량도 늘어서 maxTurns 마다 새 프로세스로 바꾸고, 한동안 안 쓰면 끈다.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { claudeArgs, claudeCandidates, hostError } from './claude-runner'
+import { claudeArgs, claudeCandidates, hostError, spawnFailureMessage } from './claude-runner'
 
 export type SessionConfig = {
   claudePath: string
@@ -12,9 +12,18 @@ export type SessionConfig = {
   configDir: string | null
 }
 
-export type SessionLimits = { maxTurns: number; idleMs: number; turnTimeoutMs: number }
+export type SessionLimits = {
+  maxTurns: number
+  idleMs: number
+  turnTimeoutMs: number
+  /** 연달아 죽으면 이만큼(두 번째 실패부터 두 배씩, 최대 60초) 새로 띄우지 않고 바로 거절한다. */
+  backoffMs: number
+}
 
-const DEFAULT_LIMITS: SessionLimits = { maxTurns: 20, idleMs: 5 * 60_000, turnTimeoutMs: 30_000 }
+const DEFAULT_LIMITS: SessionLimits = { maxTurns: 20, idleMs: 5 * 60_000, turnTimeoutMs: 30_000, backoffMs: 5_000 }
+
+/** 한 턴이 끝날 때 남기는 기록. 대화가 쌓이며 입력 토큰이 얼마나 느는지 로그로 보려는 것. */
+export type TurnInfo = { turn: number; ms: number; inputTokens: number | null; costUsd: number | null }
 
 type SpawnFn = typeof spawn
 
@@ -34,6 +43,12 @@ export class ClaudeSession {
   private config: SessionConfig | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private turnTimer: ReturnType<typeof setTimeout> | null = null
+  private turnStartedAt = 0
+  private failures = 0
+  private failedUntil = 0
+  private lastFailure: Error | null = null
+  /** 워커가 orca.log 로 남기도록 붙인다. */
+  onTurn: ((info: TurnInfo) => void) | null = null
 
   constructor(
     private readonly spawnFn: SpawnFn = spawn,
@@ -43,18 +58,40 @@ export class ClaudeSession {
   /** 첫 질문이 기동 시간까지 기다리지 않게 미리 띄운다. */
   warm(config: SessionConfig): void {
     this.config = config
-    this.ensureChild()
-    this.armIdle()
+    if (!this.backingOff() && this.ensureChild()) {
+      this.armIdle()
+    }
   }
 
-  /** 앞서 기다리던 질문은 빈 답으로 끝낸다. 진행 중인 질문은 끝까지 기다린다(중간에 멈출 방법이 없다). */
-  ask(config: SessionConfig, text: string): Promise<string> {
+  /**
+   * 앞서 기다리던 질문은 빈 답으로 끝낸다. 진행 중인 질문은 끝까지 기다린다(중간에 멈출 방법이 없다).
+   * signal 이 취소되면 아직 보내지 않은 질문은 빈 답으로 끝내고 보내지 않는다.
+   */
+  ask(config: SessionConfig, text: string, signal?: AbortSignal): Promise<string> {
     this.config = config
+    if (this.backingOff()) {
+      return Promise.reject(this.lastFailure ?? hostError('action_failed', 'claude 를 다시 띄우기 전 잠시 쉬는 중입니다.'))
+    }
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        resolve('')
+        return
+      }
       this.waiting?.resolve('')
-      this.waiting = { text, resolve, reject }
+      const turn: Turn = { text, resolve, reject }
+      this.waiting = turn
+      signal?.addEventListener('abort', () => {
+        if (this.waiting === turn) {
+          this.waiting = null
+          resolve('')
+        }
+      })
       this.pump()
     })
+  }
+
+  private backingOff(): boolean {
+    return Date.now() < this.failedUntil
   }
 
   dispose(): void {
@@ -74,10 +111,13 @@ export class ClaudeSession {
     if (this.child && this.childKey !== this.keyOf(this.config)) {
       this.stop(null)
     }
-    this.ensureChild()
+    if (!this.ensureChild()) {
+      return
+    }
     const turn = this.waiting
     this.waiting = null
     this.current = turn
+    this.turnStartedAt = Date.now()
     this.clearIdle()
     this.turnTimer = setTimeout(() => {
       // 답이 안 오는 프로세스는 버리고 다음 질문 때 새로 띄운다.
@@ -88,19 +128,30 @@ export class ClaudeSession {
     this.child?.stdin.write(`${JSON.stringify(message)}\n`)
   }
 
-  private ensureChild() {
-    if (this.child || !this.config) {
-      return
+  /** 프로세스가 있으면 true. 띄우다 그 자리에서 실패하면(Windows 의 .cmd 는 예외를 바로 던진다) false. */
+  private ensureChild(): boolean {
+    if (this.child) {
+      return true
+    }
+    if (!this.config) {
+      return false
     }
     const config = this.config
     const candidates = claudeCandidates(config.claudePath)
     const command = candidates[Math.min(this.candidateIndex, candidates.length - 1)]
-    const child = this.spawnFn(command, [...claudeArgs(config.model, config.systemPrompt), ...STREAM_ARGS], {
-      cwd: tmpdir(),
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: config.configDir ? { ...process.env, CLAUDE_CONFIG_DIR: config.configDir } : process.env
-    })
+    let child: ChildProcess
+    try {
+      child = this.spawnFn(command, [...claudeArgs(config.model, config.systemPrompt), ...STREAM_ARGS], {
+        cwd: tmpdir(),
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: config.configDir ? { ...process.env, CLAUDE_CONFIG_DIR: config.configDir } : process.env
+      })
+    } catch (error) {
+      const code = (error as { code?: string }).code
+      this.fail(hostError('action_failed', spawnFailureMessage(command, code) ?? String((error as Error).message ?? error)))
+      return false
+    }
     this.child = child
     this.childKey = this.keyOf(config)
     this.turns = 0
@@ -131,18 +182,14 @@ export class ClaudeSession {
         this.retryCurrent()
         return
       }
-      this.fail(
-        hostError(
-          'action_failed',
-          notFound ? `claude CLI 를 찾지 못했습니다(${command}). 플러그인 설정 「claude 실행 파일」을 확인해 주세요.` : error.message
-        )
-      )
+      this.fail(hostError('action_failed', spawnFailureMessage(command, error.code) ?? error.message))
     })
     child.on('close', (code) => {
       if (this.child === child) {
         this.fail(hostError('action_failed', `claude 가 끝났습니다(종료 코드 ${code}). ${stderr.trim()}`.trim()))
       }
     })
+    return true
   }
 
   private retryCurrent() {
@@ -172,7 +219,13 @@ export class ClaudeSession {
   }
 
   private onLine(line: string) {
-    let event: { type?: string; result?: unknown; is_error?: boolean }
+    let event: {
+      type?: string
+      result?: unknown
+      is_error?: boolean
+      total_cost_usd?: number
+      usage?: { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+    }
     try {
       event = JSON.parse(line)
     } catch {
@@ -186,15 +239,26 @@ export class ClaudeSession {
     this.clearTurnTimer()
     this.turns++
     const reply = typeof event.result === 'string' ? event.result : ''
+    const usage = event.usage
+    this.onTurn?.({
+      turn: this.turns,
+      ms: Date.now() - this.turnStartedAt,
+      inputTokens: usage
+        ? (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
+        : null,
+      costUsd: typeof event.total_cost_usd === 'number' ? event.total_cost_usd : null
+    })
     if (event.is_error) {
       turn.reject(hostError('action_failed', `claude 오류: ${reply}`.slice(0, 400)))
     } else {
+      this.failures = 0
       turn.resolve(reply)
     }
     if (this.turns >= this.limits.maxTurns) {
       this.stop(null)
+    } else {
+      this.armIdle()
     }
-    this.armIdle()
     this.pump()
   }
 
@@ -203,6 +267,11 @@ export class ClaudeSession {
    * 또 죽기를 되풀이한다. 다음 ask 때 새로 띄운다.
    */
   private fail(error: Error) {
+    this.failures++
+    this.lastFailure = error
+    if (this.failures >= 2) {
+      this.failedUntil = Date.now() + Math.min(60_000, this.limits.backoffMs * 2 ** (this.failures - 2))
+    }
     this.stop(error)
     const waiting = this.waiting
     this.waiting = null

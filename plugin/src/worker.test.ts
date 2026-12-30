@@ -107,7 +107,8 @@ function fakeSession(reply: string) {
       asked.push({ config, text })
       return reply
     },
-    dispose: () => undefined
+    dispose: () => undefined,
+    onTurn: null
   }
 }
 
