@@ -7,6 +7,7 @@ declare module 'node:child_process' {
   }
   type Writable = {
     on(event: 'error', listener: (error: Error) => void): void
+    write(data: string): boolean
     end(data: string, encoding: 'utf8'): void
   }
   export type ChildProcess = {

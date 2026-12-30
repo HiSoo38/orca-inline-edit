@@ -112,6 +112,31 @@
         "default": "sonnet"
       },
       {
+        "key": "completionEnabled",
+        "title": "Tab 자동완성 사용",
+        "description": "타이핑이 잠깐 멈추면 회색 제안을 보여 주고 Tab 으로 넣는다. 멈출 때마다 Claude 를 부르므로 구독 사용량이 는다.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "completionModel",
+        "title": "자동완성 모델",
+        "description": "자동완성은 빨라야 해서 haiku 가 기본이다.",
+        "type": "string",
+        "enum": ["haiku", "sonnet"],
+        "enumLabels": ["Haiku (빠름, 기본)", "Sonnet (느리지만 정확)"],
+        "default": "haiku"
+      },
+      {
+        "key": "completionDelayMs",
+        "title": "자동완성 대기 시간(ms)",
+        "description": "타이핑을 멈추고 이만큼 지나면 제안을 묻는다. 짧을수록 자주 묻는다.",
+        "type": "integer",
+        "default": 400,
+        "minimum": 150,
+        "maximum": 3000
+      },
+      {
         "key": "claudePath",
         "title": "claude 실행 파일",
         "description": "claude CLI 의 경로. PATH 에 있으면 claude 그대로 둔다.",

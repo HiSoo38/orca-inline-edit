@@ -29,6 +29,7 @@ import {
   searchKeymap
 } from '../vendor/core.js'
 import type { Extension } from '@codemirror/state'
+import { tabCompletion } from './completion/index'
 import { closeInlineEdit, inlineEdit, type RequestEdit } from './inline-edit/index'
 import { LANGUAGES, type LanguageId } from './languages'
 import { editorTheme, isDarkMode, type Typography } from './theme'
@@ -64,6 +65,17 @@ function basicSetup(): Extension {
   ]
 }
 
+/** 설정 「자동완성 사용」 · 「자동완성 대기 시간(ms)」. 설정 화면에서 바꾸면 onDidChange 로 다시 읽는다. */
+type CompletionSettings = { enabled: boolean; delayMs: number }
+
+async function readCompletionSettings(): Promise<CompletionSettings> {
+  const all = await orca.settings.get()
+  return {
+    enabled: all.completionEnabled !== false,
+    delayMs: typeof all.completionDelayMs === 'number' ? all.completionDelayMs : 400
+  }
+}
+
 async function readTypography(): Promise<Typography | null> {
   if (!orca.host.has('editor.readTypography')) {
     return null
@@ -92,6 +104,16 @@ export async function mount(languageId: LanguageId): Promise<void> {
   const requestEdit: RequestEdit = (input, signal) =>
     orca.plugin.request('inlineEdit.run', input, { signal, timeoutMs: 120_000 })
 
+  let completionSettings = await readCompletionSettings()
+  orca.settings.onDidChange(() => {
+    void readCompletionSettings().then((next) => {
+      completionSettings = next
+    })
+  })
+  if (completionSettings.enabled) {
+    void orca.plugin.request('completion.warm').catch(() => undefined)
+  }
+
   // 바깥에서 파일이 바뀐 걸 에디터에 반영할 때는 다시 Orca 로 보내지 않는다.
   let applyingOutside = false
   const view = new EditorView({
@@ -103,6 +125,13 @@ export async function mount(languageId: LanguageId): Promise<void> {
         language.extension(),
         themeSlot.of(editorTheme(isDarkMode(), typography)),
         EditorState.readOnly.of(session.readOnly),
+        // 자동완성을 인라인 편집보다 먼저 둔다 — 제안이 떠 있을 때 Esc 는 제안만 버린다.
+        tabCompletion({
+          language: language.label,
+          request: (input) => orca.plugin.request('completion.suggest', input, { timeoutMs: 30_000 }),
+          enabled: () => completionSettings.enabled,
+          delayMs: () => completionSettings.delayMs
+        }),
         inlineEdit(language.label, requestEdit),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !applyingOutside) {
